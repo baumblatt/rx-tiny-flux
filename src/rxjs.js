@@ -16,6 +16,7 @@ export {
 	scan,
 	switchMap,
 	take,
+	takeUntil,
 	tap,
 	throttleTime,
 	withLatestFrom,
