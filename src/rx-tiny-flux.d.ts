@@ -24,8 +24,10 @@ export class Observable<T> {
 export function map<T, R>(project: (value: T) => R): OperatorFunction<T, R>;
 export function filter<T>(test: (value: T) => boolean): MonoTypeOperatorFunction<T>;
 export function tap<T>(look: (value: T) => void): MonoTypeOperatorFunction<T>;
-/** For each value, everything that `project` gives back: an array or another stream. */
-export function mergeMap<T, R>(project: (value: T) => R[] | Observable<R>): OperatorFunction<T, R>;
+/** For each value, everything that `project` gives back, all at the same time. */
+export function mergeMap<T, R>(project: (value: T) => R[] | Promise<R> | Observable<R>): OperatorFunction<T, R>;
+/** For each value, everything that `project` gives back, one at a time and in order. */
+export function concatMap<T, R>(project: (value: T) => R[] | Promise<R> | Observable<R>): OperatorFunction<T, R>;
 /** Ends the stream as soon as `notifier` emits. */
 export function takeUntil<T>(notifier: Observable<any>): MonoTypeOperatorFunction<T>;
 /** Emits once, after `milliseconds`. */

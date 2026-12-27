@@ -79,7 +79,7 @@ Use `createEffect` and the `ofType` operator to build effects.
 
 ```javascript
 // Core library imports
-import { createEffect, ofType, mergeMap, Observable } from 'rx-tiny-flux';
+import { createEffect, ofType, concatMap } from 'rx-tiny-flux';
 
 // Your application's action imports
 import { incrementAsync, incrementSuccess } from './actions';
@@ -91,10 +91,8 @@ const incrementAsyncEffect = createEffect((actions$) =>
   actions$.pipe(
     // Listens only for the 'incrementAsync' action
     ofType(incrementAsync),
-    // `mergeMap` takes what each action starts: an array, or a stream like this one, which ends with the call.
-    mergeMap(() => new Observable((out) => {
-      fakeApiCall().then(() => { out.next(incrementSuccess()); out.complete(); }, out.error);
-    }))
+    // One call at a time, in order. The promise gives the action to dispatch.
+    concatMap(() => fakeApiCall().then(() => incrementSuccess()))
   )
 );
 ```
@@ -106,30 +104,30 @@ An effect, and a subscription, is written with these, which work as the ones of 
 | | |
 |---|---|
 | `map`, `filter`, `tap` | change, choose or look at each value |
-| `mergeMap` | everything each value gives back: an array or another stream |
+| `mergeMap` | everything each value gives back, an array, a promise or another stream, all at the same time |
+| `concatMap` | the same, one at a time and in order: for calls to a server that must not overtake each other |
 | `timer` | one value, after some milliseconds |
 | `takeUntil` | ends a stream when another one emits |
 | `Observable` | a stream of your own |
 
-An effect that throws is logged and started again. One that waits is a `timer` inside a `mergeMap`.
+An effect that throws, or whose promise is rejected, is logged and started again, and what was waiting in its `concatMap` is lost: turn a failed call into an action inside the promise. One that waits is a `timer` inside a `mergeMap`.
 
 ### Moving from 1.x to 2.0
 
-2.0 has no RxJS inside, which takes the library from 34 KB to under 6 KB. Actions, reducers, selectors, effects and the store plugin are written as before. What left:
+2.0 has no RxJS inside, which takes the library from 34 KB to about 6 KB. Actions, reducers, selectors, effects and the store plugin are written as before. What left:
 
 | 1.x | 2.0 |
 |---|---|
-| `concatMap(fn)`, with `fn` giving an array | `mergeMap(fn)` |
-| `concatMap(fn)`, with `fn` giving a stream | `mergeMap(fn)`, which does not wait for the stream before it: the results may come in another order |
+| `concatMap(fn)` | the same; 2.0.0 did not have it, 2.0.1 does |
 | `delay(n)` | `mergeMap((value) => timer(n).pipe(map(() => value)))` |
-| `EMPTY`, inside a `mergeMap` | `[]` |
-| `from(promise)`, `of(value)` | an `Observable` of your own, or an array inside a `mergeMap` |
+| `EMPTY`, `of(value)`, `from(promise)`, inside a `mergeMap` or a `concatMap` | `[]`, `[value]` and the promise itself |
+| `pipe(a, b)` | `(source) => source.pipe(a, b)` |
 | `this.listen(action, callback)` on a page | an effect with `{ dispatch: false }`, or a selection of the state |
 | `anyAction` | an `on` with every action it needs |
 | `store.actions$` | an effect, which receives the same stream |
-| `bufferToggle`, `catchError`, `debounceTime`, `defer`, `exhaustMap`, `pipe`, `scan`, `switchMap`, `take`, `throttleTime`, `withLatestFrom` | nothing in their place |
+| `bufferToggle`, `catchError`, `debounceTime`, `defer`, `exhaustMap`, `scan`, `switchMap`, `take`, `throttleTime`, `withLatestFrom` | nothing in their place |
 
-`map` and `filter` no longer receive the index of the value, and `mergeMap` takes an array or a stream of this library, not a promise.
+`map` and `filter` no longer receive the index of the value.
 
 ---
 
@@ -377,7 +375,7 @@ It works by safely using the `subscribe` method injected into the action's conte
 
 ```javascript
 // Import all operators from the main entry point
-import { createEffect, ofType, withLatestFromStore, mergeMap, Observable } from 'rx-tiny-flux';
+import { createEffect, ofType, withLatestFromStore, concatMap } from 'rx-tiny-flux';
 import { fetchData, fetchDataSuccess, fetchDataError } from './actions';
 import { selectCurrentUserId } from './selectors';
 
@@ -386,11 +384,8 @@ const fetchDataEffect = createEffect(actions$ => actions$.pipe(
   // Combines the action with the latest value from the store using the selector
   withLatestFromStore(selectCurrentUserId),
   // The next operator receives an array: [action, userId]
-  mergeMap(([action, userId]) => new Observable((out) => {
-    api.fetchDataForUser(userId)
-      .then((data) => out.next(fetchDataSuccess(data)), (error) => out.next(fetchDataError(error)))
-      .then(out.complete);
-  }))
+  concatMap(([action, userId]) => api.fetchDataForUser(userId)
+    .then((data) => fetchDataSuccess(data), (error) => fetchDataError(error)))
 ));
 ```
 ```

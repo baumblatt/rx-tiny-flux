@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  Store, createAction, createEffect, createFeatureSelector, createReducer, createSelector, filter, isApp, map,
+  Store, concatMap, createAction, createEffect, createFeatureSelector, createReducer, createSelector, filter, isApp, map,
   mergeMap, ofType, on, propagateAction, storePlugin, takeUntil, tap, timer, withLatestFromStore,
 } from '../src/index.js';
 
@@ -194,4 +194,52 @@ test('a Page lets go of what ended with its own copy of the library, as in the b
   copy.storePlugin(page).onInit.call(page);
   for (let i = 0; i < 50; i++) page.subscribe(total, () => {}).unsubscribe();
   assert.equal(page._subscriptions._teardowns.length, 0);
+});
+
+test('concatMap asks one at a time and in order; mergeMap asks all at once', async () => {
+  const run = async (operator) => {
+    const { store, log } = setUp();
+    let busy = 0;
+    let most = 0;
+    const ask = async ({ by }) => {
+      most = Math.max(most, ++busy);
+      await wait(by);
+      busy--;
+      return by;
+    };
+    store.registerEffects(createEffect((actions$) => actions$.pipe(ofType(add), operator(ask), tap((by) => log.push(by))), { dispatch: false }));
+    [60, 5, 30].forEach((by) => store.dispatch(add({ by })));
+    await wait(200);
+    return { log, most };
+  };
+  const [inOrder, together] = await Promise.all([run(concatMap), run(mergeMap)]);
+  assert.deepEqual(inOrder, { log: [60, 5, 30], most: 1 });
+  assert.deepEqual(together, { log: [5, 30, 60], most: 3 });
+});
+
+test('concatMap takes arrays, streams and promises, and a long wait does not fill the stack', async () => {
+  const { store, log } = setUp();
+  store.registerEffects(createEffect((actions$) => actions$.pipe(
+    ofType(add),
+    concatMap(({ by }) => (by === 0 ? timer(10).pipe(map(() => 'timer')) : by % 2 ? [by] : [])),
+    tap((value) => log.push(value))), { dispatch: false }));
+  for (let by = 0; by < 20000; by++) store.dispatch(add({ by }));
+  assert.equal(log.length, 0);
+  await wait(200);
+  assert.equal(log.length, 10001);
+  assert.deepEqual(log.slice(0, 3), ['timer', 1, 3]);
+});
+
+test('a rejected promise restarts the effect, which answers the next action', async () => {
+  const { store, log } = setUp();
+  store.registerEffects(createEffect((actions$) => actions$.pipe(
+    ofType(add), concatMap(async ({ by }) => { if (by === 7) throw new Error('no network'); return by; }), tap((by) => log.push(by))), { dispatch: false }));
+  const errors = await quietly(async () => {
+    store.dispatch(add({ by: 7 }));
+    await wait(5);
+    store.dispatch(add({ by: 1 }));
+    await wait(5);
+  });
+  assert.deepEqual(log, [1]);
+  assert.deepEqual(errors, ['[rx-tiny-flux] Effect threw and was restarted: no network']);
 });

@@ -1,11 +1,10 @@
 import {
+	concatMap,
 	createAction,
 	createEffect,
 	createFeatureSelector,
 	createReducer,
 	createSelector,
-	mergeMap,
-	Observable,
 	ofType,
 	on,
 	Store,
@@ -58,10 +57,8 @@ const fakeApiCall = () => {
 const incrementAsyncEffect = createEffect((actions$) =>
   actions$.pipe(
     ofType(incrementAsync), // Listens only for the 'incrementAsync' action
-    // `mergeMap` waits for the stream that each action starts: here, one that ends with the API call.
-    mergeMap(() => new Observable((out) => {
-      fakeApiCall().then(() => { out.next(incrementSuccess()); out.complete(); }, out.error);
-    }))
+    // One call at a time, in order. The promise gives the action to dispatch.
+    concatMap(() => fakeApiCall().then(() => incrementSuccess()))
   )
 );
 

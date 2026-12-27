@@ -42,10 +42,13 @@ serializer throw above, **not** a lost context, despite the symptom looking iden
 ## Size is a feature
 
 The watch gives an app about 3 MB, and the App and each Page carry their own copy of this library. It exports only what
-Tennis Fit uses: `Observable`, `map`, `filter`, `tap`, `mergeMap`, `timer`, `takeUntil`. Add an operator when a feature
+Tennis Fit uses: `Observable`, `map`, `filter`, `tap`, `mergeMap`, `concatMap`, `timer`, `takeUntil`. Add an operator when a feature
 needs it and these cannot say it, not before. What 2.0 dropped, and what to write instead, is in `Readme.md` §Moving
-from 1.x to 2.0. `concatMap(→ array)` is `mergeMap`, `EMPTY` is `[]`, and `delay(n)` is
+from 1.x to 2.0. `EMPTY` is `[]`, and `delay(n)` is
 `mergeMap((value) => timer(n).pipe(map(() => value)))`.
+
+`concatMap` keeps the server calls of the Side Service in order, one at a time: `mergeMap` does not replace it there.
+Before dropping an operator, search the whole app, `app-side/backend.js` included.
 
 `npm run build` writes `dist/`, which is what is published; `npm test` builds it first, since one test runs the App and
 the Page with a copy each, as in the built app: never tell the library's objects by their class.

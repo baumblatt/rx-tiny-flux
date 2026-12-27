@@ -129,30 +129,65 @@ export const tap = (look) => operator((value, out) => {
   out.next(value);
 });
 
-/** For each value, everything that `project` gives back: an array or another stream. */
-export const mergeMap = (project) => (source) => new Observable((out) => {
-  let running = 1; // The source counts as one.
-  const complete = () => {
-    if (--running === 0) out.complete();
+/** What `mergeMap` and `concatMap` take from their function: an array, a promise or a stream. */
+const toStream = (input) => {
+  if (Array.isArray(input)) {
+    return new Observable((out) => {
+      input.forEach((value) => out.next(value));
+      out.complete();
+    });
+  }
+  if (typeof input.then === 'function') {
+    return new Observable((out) => {
+      input.then((value) => {
+        out.next(value);
+        out.complete();
+      }, out.error);
+    });
+  }
+  return input;
+};
+
+/** For each value, everything `project` gives back, with at most `limit` of them running. */
+const flatten = (limit) => (project) => (source) => new Observable((out) => {
+  const waiting = [];
+  let running = 0;
+  let ended = false;
+  let draining = false;
+
+  const start = (value) => {
+    running++;
+    try {
+      out.subscription.add(toStream(project(value)).subscribe({ next: out.next, error: out.error, complete }));
+    } catch (error) {
+      out.error(error);
+    }
   };
+  function complete() {
+    running--;
+    if (draining) return;
+    // A loop, since one that ends at once would otherwise start the next from inside itself.
+    draining = true;
+    while (waiting.length && running < limit && !out.subscription.closed) start(waiting.shift());
+    draining = false;
+    if (ended && !running) out.complete();
+  }
+
   return source.subscribe({
-    next(value) {
-      try {
-        const inner = project(value);
-        if (Array.isArray(inner)) {
-          inner.forEach(out.next);
-          return;
-        }
-        running++;
-        out.subscription.add(inner.subscribe({ next: out.next, error: out.error, complete }));
-      } catch (error) {
-        out.error(error);
-      }
-    },
+    next: (value) => (running < limit ? start(value) : waiting.push(value)),
     error: out.error,
-    complete,
+    complete() {
+      ended = true;
+      if (!running) out.complete();
+    },
   });
 });
+
+/** All at the same time: the results come as each one is ready. */
+export const mergeMap = flatten(Infinity);
+
+/** One at a time, in order: the next value waits for the one before to end. */
+export const concatMap = flatten(1);
 
 /** Emits once, after `milliseconds`. */
 export const timer = (milliseconds) => new Observable((out) => {
