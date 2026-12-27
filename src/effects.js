@@ -1,14 +1,14 @@
-import { filter } from 'rxjs';
+import { filter } from './stream.js';
 
 /**
  * @typedef {import('./types').Action} Action
- * @typedef {import('rxjs').Observable<Action>} ActionStream
+ * @typedef {import('./stream.js').Observable} ActionStream
  */
 
 /**
- * Custom RxJS operator to filter actions by type.
+ * Operator to filter actions by type.
  * @param {...(function(any=): Action)} actionCreators - The action creators whose types will be used for filtering.
- * @returns {import('rxjs').OperatorFunction<Action, Action>}
+ * @returns {function(ActionStream): ActionStream}
  */
 export function ofType(...actionCreators) {
   // Extracts the 'type' string from each action creator passed as an argument.

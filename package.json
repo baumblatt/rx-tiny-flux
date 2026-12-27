@@ -1,7 +1,7 @@
 {
   "name": "rx-tiny-flux",
-  "version": "1.0.42",
-  "description": "A lightweight, minimalist state management library for pure JavaScript projects, inspired by NgRx and Redux, and built with RxJS.",
+  "version": "2.0.0",
+  "description": "A lightweight, minimalist state management library for pure JavaScript projects, inspired by NgRx and Redux.",
   "author": "Bernardo Baumblatt <baumblatt@gmail.com>",
   "license": "MIT",
   "repository": {
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/baumblatt/rx-tiny-flux.git"
   },
   "keywords": [
-    "rxjs",
+    "reactive",
     "state-management",
     "redux",
     "ngrx",
@@ -22,12 +22,15 @@
   "types": "dist/rx-tiny-flux.d.ts",
   "main": "dist/rx-tiny-flux.esm.min.js",
   "zeppos": true,
+  "sideEffects": false,
   "exports": {
     ".": "./dist/rx-tiny-flux.esm.min.js"
   },
   "scripts": {
     "start": "node examples/counter.js",
-    "build": "rollup -c"
+    "build": "rollup -c",
+    "pretest": "npm run build",
+    "test": "node --test"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^25.0.7",
@@ -36,7 +39,6 @@
     "@rollup/plugin-terser": "^0.4.4",
     "rollup": "^4.9.6",
     "rollup-plugin-dts": "^6.2.3",
-    "rxjs": "^7.8.2",
     "typescript": "^5.9.3"
   }
 }

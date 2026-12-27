@@ -1,6 +1,35 @@
-import type { MonoTypeOperatorFunction, OperatorFunction, Subscription, Observable } from 'rxjs';
+export interface Subscription {
+  readonly closed: boolean;
+  unsubscribe(): void;
+}
 
-export * from 'rxjs';
+export interface Observer<T> {
+  next?: (value: T) => void;
+  error?: (error: any) => void;
+  complete?: () => void;
+}
+
+export type OperatorFunction<T, R> = (source: Observable<T>) => Observable<R>;
+export type MonoTypeOperatorFunction<T> = OperatorFunction<T, T>;
+
+/**
+ * A stream of values. `start` feeds the observer it receives, and returns how to stop.
+ */
+export class Observable<T> {
+  constructor(start: (out: Required<Observer<T>>) => (() => void) | Subscription | void);
+  pipe(...operators: OperatorFunction<any, any>[]): Observable<any>;
+  subscribe(observer?: ((value: T) => void) | Observer<T>): Subscription;
+}
+
+export function map<T, R>(project: (value: T) => R): OperatorFunction<T, R>;
+export function filter<T>(test: (value: T) => boolean): MonoTypeOperatorFunction<T>;
+export function tap<T>(look: (value: T) => void): MonoTypeOperatorFunction<T>;
+/** For each value, everything that `project` gives back: an array or another stream. */
+export function mergeMap<T, R>(project: (value: T) => R[] | Observable<R>): OperatorFunction<T, R>;
+/** Ends the stream as soon as `notifier` emits. */
+export function takeUntil<T>(notifier: Observable<any>): MonoTypeOperatorFunction<T>;
+/** Emits once, after `milliseconds`. */
+export function timer(milliseconds: number): Observable<0>;
 
 /**
  * Represents a Flux Standard Action.
@@ -35,14 +64,6 @@ export interface StorePage {
   ): Subscription;
 
   /**
-   * Subscribes to specific store actions to trigger side-effects.
-   */
-  listen(
-    actionTypes: (string | { type: string }) | Array<string | { type: string }>,
-    callback: (action: Action) => void
-  ): void;
-
-  /**
    * Handler for actions received via the messaging system.
    */
   onAction(action: Action): void;
@@ -53,7 +74,7 @@ export interface StorePage {
  */
 export class Store {
   constructor(initialState?: object);
-  get actions$(): Observable<Action>;
+  getState(): any;
   registerReducers(...reducers: any[]): void;
   setContext(context: object): void;
   registerEffects(...effects: ((actions: Observable<Action>) => Observable<Action>)[]): void;
@@ -65,11 +86,6 @@ export class Store {
  * Factory function to create an action creator.
  */
 export function createAction(type: string): ((payload?: any) => Action) & { type: string };
-
-/**
- * A token to be used with `on` to catch any action.
- */
-export function anyAction(): void;
 
 /**
  * Associates action creators with a reducer function.
@@ -87,7 +103,7 @@ export function createReducer(featureKey: string, initialState: any, ...ons: any
 export function createEffect(effectFn: (actions: Observable<Action>) => Observable<Action>, config?: { dispatch?: boolean }): Function;
 
 /**
- * Custom RxJS operator to filter actions by type.
+ * Operator to filter actions by type.
  */
 export function ofType(...actionCreators: Function[]): OperatorFunction<Action, Action>;
 
@@ -107,21 +123,21 @@ export function createSelector(...args: Function[]): (state: object) => any;
 export function storePlugin(instance: object, store?: Store): object;
 
 /**
- * RxJS operator to combine an action with the latest value from the store.
+ * Operator to combine an action with the latest value from the store.
  */
-export function withLatestFromStore<T>(selector: (state: object) => T): OperatorFunction<Action, [Action, T]>;
+export function withLatestFromStore(...selectors: ((state: any) => any)[]): OperatorFunction<Action, [Action, ...any[]]>;
 
 /**
- * RxJS operator that filters for the Side Service environment.
+ * Operator that filters for the Side Service environment.
  */
 export const isSideService: <T>() => MonoTypeOperatorFunction<T>;
 
 /**
- * RxJS operator that filters for the App/Page environment.
+ * Operator that filters for the App/Page environment.
  */
 export const isApp: <T>() => MonoTypeOperatorFunction<T>;
 
 /**
- * RxJS operator to propagate an action to another ZeppOS context.
+ * Operator to propagate an action to another ZeppOS context.
  */
 export const propagateAction: () => OperatorFunction<Action, Action>;

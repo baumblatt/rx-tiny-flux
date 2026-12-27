@@ -1,6 +1,7 @@
 # Diretórios de código fonte e exemplos
 /src
 /examples
+/test
 
 # Arquivos de configuração de build e versionamento
 /rollup.config.js
@@ -10,3 +11,4 @@
 npm-debug.log*
 .vscode
 .idea
+.DS_Store

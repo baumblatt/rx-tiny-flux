@@ -1,8 +1,6 @@
 # Rx-Tiny-Flux
 
-`Rx-Tiny-Flux` is a lightweight, minimalist state management library for pure JavaScript projects, heavily inspired by the patterns of NgRx and Redux. It leverages the power of RxJS for reactive state management.
-
-The primary dependencies are `rxjs` and `jsonpath`.
+`Rx-Tiny-Flux` is a lightweight, minimalist state management library for pure JavaScript projects, heavily inspired by the patterns of NgRx and Redux. It has no dependencies: its streams are a few small functions that keep the names RxJS gives them, so that it fits in the memory of a watch.
 
 > **A Case Study on AI-Assisted Development:** This entire library was developed in just a few hours as a case study to explore the capabilities of **Gemini Code Assist**. It demonstrates how modern AI coding assistants can significantly accelerate the development process, from initial scaffolding to complex feature implementation and refinement.
 
@@ -42,19 +40,19 @@ store.dispatch(add(10));     // { type: '[Counter] Add', payload: 10 }
 
 Reducers specify how the application's state changes in response to actions. A reducer is a pure function that takes the previous state slice and an action, and returns the next state slice.
 
-Use `createReducer` along with the `on` and `anyAction` helpers to define your reducer logic.
+Use `createReducer` along with the `on` helper to define your reducer logic.
 
 ```javascript
 // Library imports
-import { createReducer, on, anyAction } from 'rx-tiny-flux';
+import { createReducer, on } from 'rx-tiny-flux';
 
 // Your application's action imports
 import { increment, decrement, incrementSuccess } from './actions';
 
 // This reducer manages the 'counter' slice of the state.
 const counterReducer = createReducer(
-  // 1. The jsonpath to the state slice
-  '$.counter',
+  // 1. The key of the state slice
+  'counter',
   // 2. The initial state for this slice
   { value: 0, lastUpdate: null },
   // 3. Handlers for specific actions
@@ -69,14 +67,6 @@ const counterReducer = createReducer(
     lastUpdate: new Date().toISOString(),
   }))
 );
-
-// This reducer manages the 'log' slice and reacts to ANY action.
-const logReducer = createReducer(
-  '$.log',
-  [], // Initial state for this slice
-  // Using the `anyAction` token to create a handler that catches all actions.
-  on(anyAction, (state, action) => [...state, `Action: ${action.type} at ${new Date().toISOString()}`])
-);
 ```
 
 ---
@@ -89,7 +79,7 @@ Use `createEffect` and the `ofType` operator to build effects.
 
 ```javascript
 // Core library imports
-import { createEffect, ofType, from, map, concatMap } from 'rx-tiny-flux';
+import { createEffect, ofType, mergeMap, Observable } from 'rx-tiny-flux';
 
 // Your application's action imports
 import { incrementAsync, incrementSuccess } from './actions';
@@ -101,16 +91,45 @@ const incrementAsyncEffect = createEffect((actions$) =>
   actions$.pipe(
     // Listens only for the 'incrementAsync' action
     ofType(incrementAsync),
-    // Use concatMap to handle the async operation.
-    // It waits for the inner Observable (from the Promise) to complete.
-    concatMap(() =>
-      from(fakeApiCall()).pipe( // `from` converts the Promise into an Observable
-        map(() => incrementSuccess()) // On success, map the result to a new action
-      )
-    )
+    // `mergeMap` takes what each action starts: an array, or a stream like this one, which ends with the call.
+    mergeMap(() => new Observable((out) => {
+      fakeApiCall().then(() => { out.next(incrementSuccess()); out.complete(); }, out.error);
+    }))
   )
 );
 ```
+
+### The streams
+
+An effect, and a subscription, is written with these, which work as the ones of RxJS with the same names:
+
+| | |
+|---|---|
+| `map`, `filter`, `tap` | change, choose or look at each value |
+| `mergeMap` | everything each value gives back: an array or another stream |
+| `timer` | one value, after some milliseconds |
+| `takeUntil` | ends a stream when another one emits |
+| `Observable` | a stream of your own |
+
+An effect that throws is logged and started again. One that waits is a `timer` inside a `mergeMap`.
+
+### Moving from 1.x to 2.0
+
+2.0 has no RxJS inside, which takes the library from 34 KB to under 6 KB. Actions, reducers, selectors, effects and the store plugin are written as before. What left:
+
+| 1.x | 2.0 |
+|---|---|
+| `concatMap(fn)`, with `fn` giving an array | `mergeMap(fn)` |
+| `concatMap(fn)`, with `fn` giving a stream | `mergeMap(fn)`, which does not wait for the stream before it: the results may come in another order |
+| `delay(n)` | `mergeMap((value) => timer(n).pipe(map(() => value)))` |
+| `EMPTY`, inside a `mergeMap` | `[]` |
+| `from(promise)`, `of(value)` | an `Observable` of your own, or an array inside a `mergeMap` |
+| `this.listen(action, callback)` on a page | an effect with `{ dispatch: false }`, or a selection of the state |
+| `anyAction` | an `on` with every action it needs |
+| `store.actions$` | an effect, which receives the same stream |
+| `bufferToggle`, `catchError`, `debounceTime`, `defer`, `exhaustMap`, `pipe`, `scan`, `switchMap`, `take`, `throttleTime`, `withLatestFrom` | nothing in their place |
+
+`map` and `filter` no longer receive the index of the value, and `mergeMap` takes an array or a stream of this library, not a promise.
 
 ---
 
@@ -118,14 +137,14 @@ const incrementAsyncEffect = createEffect((actions$) =>
 
 Selectors are pure functions used for obtaining slices of store state. The library provides two factory functions for this:
 
-1.  `createFeatureSelector`: Selects a top-level slice of the state using a `jsonpath` expression.
+1.  `createFeatureSelector`: Selects a top-level slice of the state by its key.
 2.  `createSelector`: Composes multiple selectors to compute derived data.
 
 ```javascript
 import { createFeatureSelector, createSelector } from 'rx-tiny-flux';
 
-// 1. We use `createFeatureSelector` with a jsonpath expression to get a top-level slice of the state.
-const selectCounterSlice = createFeatureSelector('$.counter');
+// 1. We use `createFeatureSelector` to get a top-level slice of the state.
+const selectCounterSlice = createFeatureSelector('counter');
 
 // 2. We use `createSelector` to compose and extract more granular data from the slice.
 const selectCounterValue = createSelector(
@@ -155,7 +174,7 @@ The `Store` is the central piece that brings everything together. You instantiat
 import { Store } from 'rx-tiny-flux';
 
 // Import all your application's reducers, effects, and actions
-import { counterReducer, logReducer } from './path/to/your/reducers';
+import { counterReducer } from './path/to/your/reducers';
 import { incrementAsyncEffect } from './path/to/your/effects';
 import { increment, incrementAsync } from './path/to/your/actions';
 
@@ -166,7 +185,7 @@ const initialState = {};
 const store = new Store(initialState);
 
 // 3. Register all reducers. The store will build its initial state from them.
-store.registerReducers(counterReducer, logReducer);
+store.registerReducers(counterReducer);
 
 // 4. Register all effects.
 store.registerEffects(incrementAsyncEffect);
@@ -295,7 +314,7 @@ export const showSuccessToastEffect = createEffect(
 
 #### Environment-Specific Effects with `isApp` and `isSideService`
 
-When building complex ZeppOS applications, you often need effects that run exclusively on the watch face (App/Page) or in the background service (Side Service). To simplify this, `rx-tiny-flux` provides two custom RxJS operators: `isApp` and `isSideService`.
+When building complex ZeppOS applications, you often need effects that run exclusively on the watch face (App/Page) or in the background service (Side Service). To simplify this, `rx-tiny-flux` provides two operators: `isApp` and `isSideService`.
 
 These operators filter the action stream based on the execution environment, making your effects cleaner and more declarative.
 
@@ -358,7 +377,7 @@ It works by safely using the `subscribe` method injected into the action's conte
 
 ```javascript
 // Import all operators from the main entry point
-import { createEffect, ofType, withLatestFromStore, switchMap, map, catchError, from, of } from 'rx-tiny-flux';
+import { createEffect, ofType, withLatestFromStore, mergeMap, Observable } from 'rx-tiny-flux';
 import { fetchData, fetchDataSuccess, fetchDataError } from './actions';
 import { selectCurrentUserId } from './selectors';
 
@@ -367,11 +386,11 @@ const fetchDataEffect = createEffect(actions$ => actions$.pipe(
   // Combines the action with the latest value from the store using the selector
   withLatestFromStore(selectCurrentUserId),
   // The next operator receives an array: [action, userId]
-  switchMap(([action, userId]) =>
-    from(api.fetchDataForUser(userId)).pipe(
-      map(data => fetchDataSuccess(data)),
-      catchError(error => of(fetchDataError(error)))
-    ))
+  mergeMap(([action, userId]) => new Observable((out) => {
+    api.fetchDataForUser(userId)
+      .then((data) => out.next(fetchDataSuccess(data)), (error) => out.next(fetchDataError(error)))
+      .then(out.complete);
+  }))
 ));
 ```
 ```

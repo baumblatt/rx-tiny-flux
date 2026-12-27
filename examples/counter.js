@@ -1,13 +1,11 @@
 import {
-	anyAction,
-	concatMap,
 	createAction,
 	createEffect,
 	createFeatureSelector,
 	createReducer,
 	createSelector,
-	from,
-	map,
+	mergeMap,
+	Observable,
 	ofType,
 	on,
 	Store,
@@ -43,14 +41,6 @@ const counterReducer = createReducer(
   }))
 );
 
-// This reducer manages the 'log' slice. It reacts to ANY action.
-const logReducer = createReducer(
-  'log',
-  [], // Initial state for this slice
-  // Using the `anyAction` token to create a handler that catches all actions.
-  on(anyAction, (state, action) => [...state, `Action: ${action.type} at ${new Date().toISOString()}`])
-);
-
 // 4. EFEITOS
 // Handle side effects, such as asynchronous calls.
 
@@ -68,10 +58,10 @@ const fakeApiCall = () => {
 const incrementAsyncEffect = createEffect((actions$) =>
   actions$.pipe(
     ofType(incrementAsync), // Listens only for the 'incrementAsync' action
-    // Use concatMap to handle the async operation. It waits for the inner Observable to complete.
-    concatMap(() => from(fakeApiCall()).pipe( // `from` converts the Promise into an Observable
-      map(() => incrementSuccess()) // On success, map the result to a new action
-    ))
+    // `mergeMap` waits for the stream that each action starts: here, one that ends with the API call.
+    mergeMap(() => new Observable((out) => {
+      fakeApiCall().then(() => { out.next(incrementSuccess()); out.complete(); }, out.error);
+    }))
   )
 );
 
@@ -94,7 +84,7 @@ const selectLastUpdate = createSelector(
 
 // 6. STORE SETUP
 const store = new Store(initialState);
-store.registerReducers(counterReducer, logReducer);
+store.registerReducers(counterReducer);
 store.registerEffects(incrementAsyncEffect);
 
 // 7. USING THE STORE
@@ -102,12 +92,6 @@ store.registerEffects(incrementAsyncEffect);
 // It's crucial to capture the subscription object so we can unsubscribe later.
 const counterSubscription = store.select(selectCounterValue).subscribe((value) => {
   console.log(`Counter value is now: ${value}`);
-});
-
-// Let's also subscribe to the log to see all actions
-const logSubscription = store.select((state) => state.log).subscribe((log) => {
-  console.log('--- Action Log ---');
-  console.log(log.join('\n'));
 });
 
 // 8. DISPATCHING ACTIONS
@@ -124,7 +108,6 @@ store.dispatch(incrementAsync()); // Will trigger the effect and update the coun
 setTimeout(() => {
   console.log('\n--- Cleaning up subscriptions ---');
   counterSubscription.unsubscribe();
-  logSubscription.unsubscribe();
   console.log('Subscriptions cleaned up. Further state changes will not be logged to the console.');
 
   // This action will still be processed by the store, but our subscriptions won't react to it.

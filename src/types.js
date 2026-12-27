@@ -28,15 +28,7 @@
  * ) => Subscription} subscribe
  *   Subscribes to a slice of the store's state. The subscription is automatically
  *   managed and will be unsubscribed when the page is destroyed.
- *   You can pass any number of pipeable RxJS operators between the selector and the callback.
- * 
- * @property {function(
- *   actionTypes: (string | {type: string}) | Array<string | {type: string}>,
- *   callback: (action: Action) => void
- * ): void} listen
- *   Subscribes to specific store actions to trigger side-effects (e.g., UI notifications).
- *   The subscription is automatically managed and will be unsubscribed when the page is destroyed.
- *   Accepts a single action creator/type or an array of them.
+ *   You can pass any number of operators between the selector and the callback.
  * 
  * @property {function(Action): void} onAction
  *   A handler for actions received via the messaging system from other contexts (e.g., Side Service).
